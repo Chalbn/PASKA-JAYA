@@ -79,4 +79,9 @@ class Barang extends Model
     {
         return $query->whereColumn('stok', '<=', 'stok_minimum');
     }
+
+    public function scopeSelectRingkas(Builder $query): Builder
+    {
+        return $query->select(['id', 'kode_barang', 'kategori_id', 'nama_barang', 'satuan', 'harga_beli', 'harga_jual', 'stok', 'stok_minimum', 'foto', 'tanggal_masuk_terakhir']);
+    }
 }

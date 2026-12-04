@@ -52,6 +52,7 @@
     --color-status-danger-bg: #FEE2E2;
 }
 
+
 @utility tabular-nums {
     font-variant-numeric: tabular-nums;
     font-feature-settings: "tnum" 1;

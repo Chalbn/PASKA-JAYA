@@ -55,4 +55,9 @@ class KasLaci extends Model
     {
         return $query->whereNull('penutupan_id');
     }
+
+    public function scopeSelectRingkas(Builder $query): Builder
+    {
+        return $query->select(['id', 'tanggal', 'waktu', 'keterangan', 'metode', 'jumlah', 'sumber_tipe', 'sumber_id', 'penutupan_id']);
+    }
 }

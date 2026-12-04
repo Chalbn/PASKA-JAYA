@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Storage;
@@ -131,5 +132,10 @@ class User extends Authenticatable
         return $this->foto_profil
             ? Storage::disk('public')->url($this->foto_profil)
             : null;
+    }
+
+    public function scopeSelectRingkas(Builder $query): Builder
+    {
+        return $query->select(['id', 'role_id', 'nama', 'email', 'no_hp', 'status', 'foto_profil', 'created_at']);
     }
 }

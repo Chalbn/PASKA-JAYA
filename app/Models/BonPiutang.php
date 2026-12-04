@@ -111,4 +111,9 @@ class BonPiutang extends Model
     {
         return $query->belumLunas()->where('jatuh_tempo', '<', now()->toDateString());
     }
+
+    public function scopeSelectRingkas(Builder $query): Builder
+    {
+        return $query->select(['id', 'kode_bon', 'penjualan_id', 'pelanggan_id', 'alamat_pengantaran', 'tanggal_bon', 'jatuh_tempo', 'total_tagihan', 'total_terbayar', 'status_bayar', 'dibuat_oleh', 'created_at']);
+    }
 }

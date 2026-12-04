@@ -15,12 +15,14 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Operasi Manajemen Pengguna Admin (F03).
+ * Operasi Manajemen Pengguna (Admin & Owner).
  *
- * Aturan yang dijaga di sini (selain Policy & trigger T7 sebagai pengaman terakhir):
- *  - admin tidak boleh mengubah role / menonaktifkan / menghapus akunnya sendiri;
- *  - admin aktif terakhir tidak boleh kehilangan statusnya;
- *  - setiap perubahan dicatat ke `activity_logs` tanpa menyimpan password.
+ * Aturan yang dijaga:
+ *  - Admin tidak boleh mengubah data, role, status, atau menghapus akun Owner;
+ *  - Owner hanya boleh membuat, mengubah, menonaktifkan, atau menghapus akun Kasir & Karyawan;
+ *  - Aktor tidak boleh mengubah role / menonaktifkan / menghapus akunnya sendiri;
+ *  - Admin aktif terakhir tidak boleh kehilangan statusnya;
+ *  - Setiap perubahan dicatat ke `activity_logs` tanpa menyimpan password.
  */
 class PenggunaService
 {
@@ -35,13 +37,18 @@ class PenggunaService
      *
      * @throws DomainException
      */
-    public function buat(User $admin, array $data): User
+    public function buat(User $actor, array $data): User
     {
+        if ($actor->hasRole(RolePengguna::Owner)
+            && ! in_array($data['role'], [RolePengguna::Kasir->value, RolePengguna::Karyawan->value], true)) {
+            throw new DomainException('Owner hanya dapat membuat akun dengan role Kasir atau Karyawan.');
+        }
+
         $role = Role::query()->where('nama', $data['role'])->firstOrFail();
         $noHp = $this->normalisasiNoHp($data['no_hp'] ?? null);
 
         try {
-            return $this->executeWithExceptionHandling(fn (): User => DB::transaction(function () use ($admin, $data, $role, $noHp): User {
+            return $this->executeWithExceptionHandling(fn (): User => DB::transaction(function () use ($actor, $data, $role, $noHp): User {
                 $user = User::create([
                     'role_id' => $role->id,
                     'nama' => $data['nama'],
@@ -49,7 +56,6 @@ class PenggunaService
                     'no_hp' => $noHp,
                     'password' => $data['password'],
                     'status' => StatusPengguna::Aktif,
-                    // Akun dibuat langsung oleh admin sehingga tidak perlu verifikasi OTP.
                     'email_verified_at' => now(),
                 ]);
 
@@ -57,7 +63,7 @@ class PenggunaService
                     'tambah',
                     'pengguna',
                     "Menambah pengguna {$user->nama} ({$role->nama})",
-                    $admin,
+                    $actor,
                     $user->id,
                     null,
                     ['nama' => $user->nama, 'email' => $user->email, 'no_hp' => $noHp, 'role' => $role->nama, 'status' => 'aktif'],
@@ -77,19 +83,21 @@ class PenggunaService
      *
      * @throws DomainException
      */
-    public function perbarui(User $admin, User $target, array $data): User
+    public function perbarui(User $actor, User $target, array $data): User
     {
         $roleLama = (string) $target->role?->nama;
         $roleBaru = ! empty($data['role']) ? RolePengguna::from($data['role']) : null;
         $ubahRole = $roleBaru !== null && $roleBaru->value !== $roleLama;
         $passwordBaru = ! empty($data['password']) ? (string) $data['password'] : null;
 
+        $this->pastikanBolehKelola($actor, $target, 'mengubah data', $ubahRole ? $roleBaru : null);
+
         if ($ubahRole) {
-            $this->pastikanBukanDiriSendiri($admin, $target, 'mengubah role');
+            $this->pastikanBukanDiriSendiri($actor, $target, 'mengubah role');
             $this->pastikanBukanAdminTerakhir($target);
         }
 
-        if ($passwordBaru !== null && $admin->is($target)) {
+        if ($passwordBaru !== null && $actor->is($target)) {
             throw new DomainException('Ubah password akun sendiri melalui halaman Profil.');
         }
 
@@ -108,14 +116,14 @@ class PenggunaService
         }
 
         try {
-            $this->executeWithExceptionHandling(fn () => DB::transaction(function () use ($admin, $target, $atribut, $dataLama, $roleBaru, $ubahRole, $passwordBaru, $noHp): void {
+            $this->executeWithExceptionHandling(fn () => DB::transaction(function () use ($actor, $target, $atribut, $dataLama, $roleBaru, $ubahRole, $passwordBaru, $noHp): void {
                 $target->update($atribut);
 
                 $this->audit->catat(
                     'ubah',
                     'pengguna',
                     "Memperbarui pengguna {$target->nama}",
-                    $admin,
+                    $actor,
                     $target->id,
                     $dataLama,
                     [
@@ -139,7 +147,7 @@ class PenggunaService
      *
      * @throws DomainException
      */
-    public function ubahRole(User $admin, User $target, RolePengguna $roleBaru): void
+    public function ubahRole(User $actor, User $target, RolePengguna $roleBaru): void
     {
         $roleLama = (string) $target->role?->nama;
 
@@ -147,19 +155,20 @@ class PenggunaService
             return;
         }
 
-        $this->pastikanBukanDiriSendiri($admin, $target, 'mengubah role');
+        $this->pastikanBukanDiriSendiri($actor, $target, 'mengubah role');
+        $this->pastikanBolehKelola($actor, $target, 'mengubah role', $roleBaru);
         $this->pastikanBukanAdminTerakhir($target);
 
         $roleId = Role::query()->where('nama', $roleBaru->value)->firstOrFail()->id;
 
-        $this->executeWithExceptionHandling(fn () => DB::transaction(function () use ($admin, $target, $roleId, $roleLama, $roleBaru): void {
+        $this->executeWithExceptionHandling(fn () => DB::transaction(function () use ($actor, $target, $roleId, $roleLama, $roleBaru): void {
             $target->update(['role_id' => $roleId]);
 
             $this->audit->catat(
                 'ubah',
                 'pengguna',
                 "Mengubah role {$target->nama} dari {$roleLama} menjadi {$roleBaru->value}",
-                $admin,
+                $actor,
                 $target->id,
                 ['role' => $roleLama],
                 ['role' => $roleBaru->value],
@@ -174,27 +183,29 @@ class PenggunaService
      *
      * @throws DomainException
      */
-    public function ubahStatus(User $admin, User $target, StatusPengguna $statusBaru): void
+    public function ubahStatus(User $actor, User $target, StatusPengguna $statusBaru): void
     {
         if ($target->status === $statusBaru) {
             return;
         }
 
+        $this->pastikanBukanDiriSendiri($actor, $target, 'mengubah status');
+        $this->pastikanBolehKelola($actor, $target, 'mengubah status');
+
         if ($statusBaru === StatusPengguna::Nonaktif) {
-            $this->pastikanBukanDiriSendiri($admin, $target, 'menonaktifkan');
             $this->pastikanBukanAdminTerakhir($target);
         }
 
         $statusLama = $target->status->value;
 
-        $this->executeWithExceptionHandling(fn () => DB::transaction(function () use ($admin, $target, $statusBaru, $statusLama): void {
+        $this->executeWithExceptionHandling(fn () => DB::transaction(function () use ($actor, $target, $statusBaru, $statusLama): void {
             $target->update(['status' => $statusBaru]);
 
             $this->audit->catat(
                 'ubah',
                 'pengguna',
                 ($statusBaru === StatusPengguna::Aktif ? 'Mengaktifkan' : 'Menonaktifkan')." pengguna {$target->nama}",
-                $admin,
+                $actor,
                 $target->id,
                 ['status' => $statusLama],
                 ['status' => $statusBaru->value],
@@ -207,15 +218,16 @@ class PenggunaService
      *
      * @throws DomainException
      */
-    public function hapus(User $admin, User $target): void
+    public function hapus(User $actor, User $target): void
     {
-        $this->pastikanBukanDiriSendiri($admin, $target, 'menghapus');
+        $this->pastikanBukanDiriSendiri($actor, $target, 'menghapus');
+        $this->pastikanBolehKelola($actor, $target, 'menghapus');
         $this->pastikanBukanAdminTerakhir($target);
 
         $dataLama = ['nama' => $target->nama, 'email' => $target->email, 'role' => $target->role?->nama];
 
-        $this->executeWithExceptionHandling(fn () => DB::transaction(function () use ($admin, $target, $dataLama): void {
-            $this->audit->catat('hapus', 'pengguna', "Menghapus pengguna {$target->nama}", $admin, $target->id, $dataLama, null);
+        $this->executeWithExceptionHandling(fn () => DB::transaction(function () use ($actor, $target, $dataLama): void {
+            $this->audit->catat('hapus', 'pengguna', "Menghapus pengguna {$target->nama}", $actor, $target->id, $dataLama, null);
 
             $target->delete();
         }));
@@ -237,9 +249,26 @@ class PenggunaService
             ->exists();
     }
 
-    private function pastikanBukanDiriSendiri(User $admin, User $target, string $aksi): void
+    private function pastikanBolehKelola(User $actor, User $target, string $aksi, ?RolePengguna $roleBaru = null): void
     {
-        if ($admin->is($target)) {
+        if ($actor->hasRole(RolePengguna::Admin) && $target->hasRole(RolePengguna::Owner)) {
+            throw new DomainException("Admin tidak diperbolehkan {$aksi} akun Owner.");
+        }
+
+        if ($actor->hasRole(RolePengguna::Owner)) {
+            if (! $target->hasRole(RolePengguna::Kasir) && ! $target->hasRole(RolePengguna::Karyawan)) {
+                throw new DomainException("Owner hanya dapat {$aksi} akun Kasir atau Karyawan.");
+            }
+
+            if ($roleBaru !== null && ! in_array($roleBaru, [RolePengguna::Kasir, RolePengguna::Karyawan], true)) {
+                throw new DomainException('Owner hanya dapat menetapkan role Kasir atau Karyawan.');
+            }
+        }
+    }
+
+    private function pastikanBukanDiriSendiri(User $actor, User $target, string $aksi): void
+    {
+        if ($actor->is($target)) {
             throw new DomainException("Anda tidak dapat {$aksi} akun sendiri.");
         }
     }

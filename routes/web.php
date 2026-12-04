@@ -106,6 +106,13 @@ Route::middleware(['auth', 'aktif', 'role:owner'])
         Route::post('/master-item/{id}/restock', [MasterItemController::class, 'restock'])->name('master-item.restock');
         Route::delete('/master-item/{id}', [MasterItemController::class, 'destroy'])->name('master-item.destroy');
 
+        Route::get('/pengguna', [AdminPenggunaController::class, 'index'])->name('pengguna');
+        Route::post('/pengguna', [AdminPenggunaController::class, 'store'])->name('pengguna.store');
+        Route::put('/pengguna/{id}', [AdminPenggunaController::class, 'update'])->name('pengguna.update');
+        Route::patch('/pengguna/{id}/role', [AdminPenggunaController::class, 'ubahRole'])->name('pengguna.role');
+        Route::patch('/pengguna/{id}/status', [AdminPenggunaController::class, 'toggleStatus'])->name('pengguna.status');
+        Route::delete('/pengguna/{id}', [AdminPenggunaController::class, 'destroy'])->name('pengguna.destroy');
+
         Route::get('/profil', [ProfilController::class, 'show'])->name('profil');
         Route::put('/profil', [ProfilController::class, 'update'])->name('profil.update');
         Route::put('/profil/password', [ProfilController::class, 'ubahPassword'])->name('profil.password');
@@ -141,6 +148,8 @@ Route::middleware(['auth', 'aktif', 'role:kasir'])
         Route::post('/bon', [BonController::class, 'store'])->name('bon.store');
         Route::get('/bon/{id}', [BonController::class, 'show'])->name('bon.show');
         Route::post('/bon/{id}/kirim', [BonController::class, 'kirim'])->name('bon.kirim');
+        Route::post('/bon/{id}/bayar', [BonController::class, 'bayar'])->name('bon.bayar');
+        Route::post('/bon/{id}/peringatan', [BonController::class, 'kirimPeringatan'])->name('bon.peringatan');
         Route::post('/pengiriman/{pengirimanId}/batal', [BonController::class, 'batalkanPengiriman'])->name('pengiriman.batal');
         Route::post('/pengiriman/{pengirimanId}/ganti-karyawan', [BonController::class, 'gantiKaryawan'])->name('pengiriman.ganti-karyawan');
         Route::post('/bon/{id}/bayar', [BonController::class, 'bayar'])->name('bon.bayar');

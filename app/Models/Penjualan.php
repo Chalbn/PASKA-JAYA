@@ -78,4 +78,9 @@ class Penjualan extends Model
     {
         return $query->where('tipe', TipePenjualan::Langsung);
     }
+
+    public function scopeSelectRingkas(Builder $query): Builder
+    {
+        return $query->select(['id', 'kode_transaksi', 'tipe', 'pelanggan_id', 'nama_pelanggan', 'metode_bayar', 'total', 'user_id', 'waktu_transaksi']);
+    }
 }

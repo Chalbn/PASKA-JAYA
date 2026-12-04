@@ -18,11 +18,58 @@
         open: false,
         filter: 'all',
         unreadCount: 0,
+        prevUnreadCount: null,
+        pendingDailySound: false,
         notifications: [],
         pollingId: null,
         canPoll: {{ $canPoll ? 'true' : 'false' }},
         csrf() {
             return document.querySelector('meta[name=csrf-token]')?.getAttribute('content') || '';
+        },
+        todayKey() {
+            const d = new Date();
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        },
+        playAlertSound() {
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return false;
+                const ctx = new AudioCtx();
+                if (ctx.state === 'suspended') {
+                    ctx.resume().catch(() => {});
+                    return false;
+                }
+                [0, 0.22].forEach((delay, idx) => {
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(idx === 0 ? 880 : 1046.5, ctx.currentTime + delay);
+                    gain.gain.setValueAtTime(0.001, ctx.currentTime + delay);
+                    gain.gain.exponentialRampToValueAtTime(0.22, ctx.currentTime + delay + 0.02);
+                    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + delay + 0.25);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start(ctx.currentTime + delay);
+                    osc.stop(ctx.currentTime + delay + 0.26);
+                });
+                return true;
+            } catch (e) {
+                return false;
+            }
+        },
+        cekPeringatanHarian() {
+            const adaBonBelumDibaca = this.notifications.some(n => !n.is_read && n.type === 'bon');
+            const today = this.todayKey();
+            const sudahBunyiHariIni = localStorage.getItem('pj_bon_alert_date') === today;
+
+            if (adaBonBelumDibaca && !sudahBunyiHariIni) {
+                if (this.playAlertSound()) {
+                    localStorage.setItem('pj_bon_alert_date', today);
+                    this.pendingDailySound = false;
+                } else {
+                    this.pendingDailySound = true;
+                }
+            }
         },
         get visibleNotifications() {
             if (this.filter === 'unread') {
@@ -42,8 +89,15 @@
                 });
                 if (!res.ok) return;
                 const data = await res.json();
-                this.unreadCount = Number(data.unread_count ?? 0);
+                const newCount = Number(data.unread_count ?? 0);
                 this.notifications = Array.isArray(data.notifications) ? data.notifications : [];
+
+                if (this.prevUnreadCount !== null && newCount > this.prevUnreadCount) {
+                    this.playAlertSound();
+                }
+                this.prevUnreadCount = newCount;
+                this.unreadCount = newCount;
+                this.cekPeringatanHarian();
             } catch (e) {
                 // Abaikan error jaringan sementara agar UI tetap stabil
             }
@@ -99,6 +153,15 @@
         },
         init() {
             if (this.canPoll) {
+                const unlock = () => {
+                    if (this.pendingDailySound && this.playAlertSound()) {
+                        localStorage.setItem('pj_bon_alert_date', this.todayKey());
+                        this.pendingDailySound = false;
+                    }
+                };
+                window.addEventListener('pointerdown', unlock, { passive: true });
+                window.addEventListener('keydown', unlock, { passive: true });
+
                 this.fetchNotifications();
                 this.pollingId = setInterval(() => this.fetchNotifications(), 10000);
             }

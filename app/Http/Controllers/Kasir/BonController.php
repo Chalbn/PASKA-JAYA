@@ -13,6 +13,8 @@ use App\Models\User;
 use App\Services\BonService;
 use App\Services\RoleNotificationService;
 use App\Support\ActivityLogger;
+use App\Support\NomorHp;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -21,15 +23,17 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
-use Throwable;
-use Barryvdh\DomPDF\Facade\Pdf;
 use Symfony\Component\HttpFoundation\Response;
+use Throwable;
 
 class BonController extends Controller
 {
     public function create(): View
     {
-        $masterItems = Barang::query()->orderBy('nama_barang')->get();
+        $masterItems = Barang::query()
+            ->selectRingkas()
+            ->orderBy('nama_barang')
+            ->get();
 
         return view('kasir.catat-bon', compact('masterItems'));
     }
@@ -39,7 +43,17 @@ class BonController extends Controller
         $filterStatus = (string) $request->input('filterStatus', $request->input('status_bayar', 'semua'));
         $search = trim((string) $request->input('search', ''));
 
-        $query = BonPiutang::with(['pelanggan', 'penjualan.pelanggan', 'penjualan.detailPenjualan.masterItem', 'pengiriman.karyawan']);
+        $query = BonPiutang::query()
+            ->selectRingkas()
+            ->with([
+                'pelanggan:id,nama,no_hp,alamat',
+                'penjualan:id,kode_transaksi,pelanggan_id,nama_pelanggan,total',
+                'penjualan.pelanggan:id,nama,no_hp',
+                'penjualan.detailPenjualan:id,penjualan_id,barang_id,nama_barang,satuan,jumlah,harga_satuan,subtotal',
+                'penjualan.detailPenjualan.masterItem:id,nama_barang,satuan',
+                'pengiriman:id,bon_id,karyawan_id,status',
+                'pengiriman.karyawan:id,nama',
+            ]);
 
         if (in_array($filterStatus, ['belum_lunas', 'lunas'], true)) {
             $query->where('status_bayar', $filterStatus);
@@ -57,10 +71,11 @@ class BonController extends Controller
         $daftarBon = $query->orderByDesc('id')->paginate(10)->withQueryString();
 
         $daftarKaryawan = User::query()
+            ->select(['id', 'nama'])
             ->whereHas('role', fn ($q) => $q->where('nama', RolePengguna::Karyawan->value))
             ->where('status', StatusPengguna::Aktif->value)
             ->orderBy('nama')
-            ->get(['id', 'nama']);
+            ->get();
 
         $piutangAktif = collect();
         try {
@@ -87,7 +102,6 @@ class BonController extends Controller
 
     public function store(Request $request, BonService $bonService): JsonResponse|RedirectResponse
     {
-        // Normalisasi input dari form CatatBon maupun API
         if ($request->filled('tanggal') && ! $request->filled('tanggal_bon')) {
             $request->merge(['tanggal_bon' => $request->input('tanggal')]);
         }
@@ -97,92 +111,37 @@ class BonController extends Controller
 
         $validated = $request->validate([
             'nama_pelanggan' => ['required', 'string', 'max:120'],
-            'no_hp' => ['nullable', 'string', 'max:20'],
+            'no_hp' => ['required', 'string', 'max:20'],
             'alamat' => ['nullable', 'string'],
             'tanggal_bon' => ['required', 'date'],
-            'jatuh_tempo' => ['required', 'date', 'after_or_equal:tanggal_bon'],
+            'jatuh_tempo' => ['nullable', 'date', 'after_or_equal:tanggal_bon'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.barang_id' => ['nullable', 'integer', 'exists:barang,id'],
             'items.*.master_item_id' => ['nullable', 'integer', 'exists:barang,id'],
             'items.*.jumlah' => ['required', 'integer', 'min:1'],
         ]);
 
+        $noHp = ! empty($validated['no_hp']) ? NomorHp::normalisasi((string) $validated['no_hp']) : null;
+        $alamat = ! empty($validated['alamat']) ? trim((string) $validated['alamat']) : null;
+        $jatuhTempo = ! empty($validated['jatuh_tempo'])
+            ? $validated['jatuh_tempo']
+            : \Carbon\Carbon::parse($validated['tanggal_bon'])->addDays(30)->toDateString();
+
+        $normalizedItems = collect($validated['items'])->map(fn ($row) => [
+            'barang_id' => (int) ($row['barang_id'] ?? $row['master_item_id'] ?? 0),
+            'jumlah' => (int) $row['jumlah'],
+        ])->values()->all();
+
         try {
-            $bonId = DB::transaction(function () use ($validated): int {
-                $pelangganId = (int) DB::table('pelanggan')->insertGetId([
-                    'nama' => trim($validated['nama_pelanggan']),
-                    'no_hp' => $validated['no_hp'] ?? null,
-                    'alamat' => $validated['alamat'] ?? null,
-                ]);
-
-                $normalizedItems = collect($validated['items'])->map(fn ($row) => [
-                    'barang_id' => (int) ($row['barang_id'] ?? $row['master_item_id'] ?? 0),
-                    'jumlah' => (int) $row['jumlah'],
-                ])->all();
-
-                $barangIds = collect($normalizedItems)->pluck('barang_id')->all();
-                $master = DB::table('barang')
-                    ->whereIn('id', $barangIds)
-                    ->whereNull('deleted_at')
-                    ->get()
-                    ->keyBy('id');
-
-                $total = 0;
-                $barisDetail = [];
-
-                foreach ($normalizedItems as $row) {
-                    $item = $master->get($row['barang_id']);
-                    abort_if($item === null, 422, 'Barang tidak ditemukan.');
-
-                    $jumlah = (int) $row['jumlah'];
-                    $harga = (int) $item->harga_jual;
-                    $subtotal = $jumlah * $harga;
-                    $total += $subtotal;
-
-                    $barisDetail[] = [
-                        'barang_id' => $item->id,
-                        'nama_barang' => $item->nama_barang,
-                        'satuan' => $item->satuan,
-                        'jumlah' => $jumlah,
-                        'harga_satuan' => $harga,
-                        'subtotal' => $subtotal,
-                    ];
-                }
-
-                $penjualanId = (int) DB::table('penjualan')->insertGetId([
-                    'kode_transaksi' => 'BON-TRX-' . now()->format('YmdHis') . '-' . random_int(10, 99),
-                    'tipe' => 'bon',
-                    'pelanggan_id' => $pelangganId,
-                    'nama_pelanggan' => trim($validated['nama_pelanggan']),
-                    'metode_bayar' => null,
-                    'total' => $total,
-                    'user_id' => Auth::id(),
-                    'waktu_transaksi' => now('Asia/Jakarta'),
-                ]);
-
-                foreach ($barisDetail as $detail) {
-                    $detail['penjualan_id'] = $penjualanId;
-                    DB::table('detail_penjualan')->insert($detail);
-                }
-
-                $jumlahBon = DB::table('bon_piutang')->count() + 1;
-                $kodeBonDefault = 'BON-' . str_pad((string) $jumlahBon, 4, '0', STR_PAD_LEFT);
-
-                $bonId = (int) DB::table('bon_piutang')->insertGetId([
-                    'kode_bon' => $kodeBonDefault,
-                    'penjualan_id' => $penjualanId,
-                    'pelanggan_id' => $pelangganId,
-                    'alamat_pengantaran' => $validated['alamat'] ?? null,
-                    'tanggal_bon' => $validated['tanggal_bon'],
-                    'jatuh_tempo' => $validated['jatuh_tempo'],
-                    'total_tagihan' => $total,
-                    'total_terbayar' => 0,
-                    'status_bayar' => 'belum_lunas',
-                    'dibuat_oleh' => Auth::id(),
-                ]);
-
-                return $bonId;
-            });
+            $bonId = $this->simpanBonViaProcedureOrTransaction(
+                trim($validated['nama_pelanggan']),
+                $noHp,
+                $alamat,
+                $validated['tanggal_bon'],
+                $jatuhTempo,
+                (int) Auth::id(),
+                $normalizedItems,
+            );
         } catch (QueryException $e) {
             $msg = $this->dbErrorMessage($e);
             if ($request->wantsJson()) {
@@ -191,13 +150,6 @@ class BonController extends Controller
 
             return back()->withInput()->with('error', $msg);
         }
-
-        ActivityLogger::log(
-            'tambah',
-            'bon',
-            "Mencatat bon piutang baru atas nama {$validated['nama_pelanggan']}",
-            $bonId
-        );
 
         try {
             $notif = app(RoleNotificationService::class);
@@ -215,6 +167,122 @@ class BonController extends Controller
         }
 
         return redirect()->route('kasir.daftar-bon')->with('success', 'Bon berhasil dicatat! Status awal: Belum Dikirim.');
+    }
+
+    /**
+     * @param  array<int, array{barang_id: int, jumlah: int}>  $normalizedItems
+     */
+    private function simpanBonViaProcedureOrTransaction(
+        string $namaPelanggan,
+        ?string $noHp,
+        ?string $alamat,
+        string $tanggalBon,
+        ?string $jatuhTempo,
+        int $userId,
+        array $normalizedItems,
+    ): int {
+        try {
+            $hasil = DB::select('CALL sp_catat_bon(?, ?, ?, ?, ?, ?, ?)', [
+                $namaPelanggan,
+                $noHp,
+                $alamat,
+                $tanggalBon,
+                $jatuhTempo,
+                $userId,
+                json_encode($normalizedItems, JSON_THROW_ON_ERROR),
+            ]);
+
+            return (int) ($hasil[0]->bon_id ?? 0);
+        } catch (QueryException $e) {
+            // Fallback aman bila migrasi sp_catat_bon belum dijalankan (MySQL error 1305: PROCEDURE does not exist)
+            $code = (int) ($e->errorInfo[1] ?? 0);
+            if ($code !== 1305) {
+                throw $e;
+            }
+        }
+
+        $bonId = DB::transaction(function () use ($namaPelanggan, $noHp, $alamat, $tanggalBon, $jatuhTempo, $userId, $normalizedItems): int {
+            $pelangganId = (int) DB::table('pelanggan')->insertGetId([
+                'nama' => $namaPelanggan,
+                'no_hp' => $noHp,
+                'alamat' => $alamat,
+            ]);
+
+            $barangIds = collect($normalizedItems)->pluck('barang_id')->all();
+            $master = DB::table('barang')
+                ->select(['id', 'nama_barang', 'satuan', 'harga_jual'])
+                ->whereIn('id', $barangIds)
+                ->whereNull('deleted_at')
+                ->get()
+                ->keyBy('id');
+
+            $aggregated = [];
+            foreach ($normalizedItems as $row) {
+                $bid = $row['barang_id'];
+                $aggregated[$bid] = ($aggregated[$bid] ?? 0) + $row['jumlah'];
+            }
+
+            $total = 0;
+            $barisDetail = [];
+
+            foreach ($aggregated as $barangId => $jumlah) {
+                $item = $master->get($barangId);
+                abort_if($item === null, 422, 'Barang tidak ditemukan.');
+
+                $harga = (int) $item->harga_jual;
+                $subtotal = $jumlah * $harga;
+                $total += $subtotal;
+
+                $barisDetail[] = [
+                    'barang_id' => $item->id,
+                    'nama_barang' => $item->nama_barang,
+                    'satuan' => $item->satuan,
+                    'jumlah' => $jumlah,
+                    'harga_satuan' => $harga,
+                    'subtotal' => $subtotal,
+                ];
+            }
+
+            // kode_transaksi = null agar trigger trg_t10_penjualan_bi_kode menghasilkan TRX-xxxx (<= 20 karakter)
+            $penjualanId = (int) DB::table('penjualan')->insertGetId([
+                'kode_transaksi' => null,
+                'tipe' => 'bon',
+                'pelanggan_id' => $pelangganId,
+                'nama_pelanggan' => $namaPelanggan,
+                'metode_bayar' => null,
+                'total' => $total,
+                'user_id' => $userId,
+                'waktu_transaksi' => now('Asia/Jakarta'),
+            ]);
+
+            foreach ($barisDetail as $detail) {
+                $detail['penjualan_id'] = $penjualanId;
+                DB::table('detail_penjualan')->insert($detail);
+            }
+
+            // kode_bon = null agar trigger trg_t4_bon_piutang_bi menghasilkan BON-xxxx secara aman
+            return (int) DB::table('bon_piutang')->insertGetId([
+                'kode_bon' => null,
+                'penjualan_id' => $penjualanId,
+                'pelanggan_id' => $pelangganId,
+                'alamat_pengantaran' => $alamat,
+                'tanggal_bon' => $tanggalBon,
+                'jatuh_tempo' => $jatuhTempo,
+                'total_tagihan' => $total,
+                'total_terbayar' => 0,
+                'status_bayar' => 'belum_lunas',
+                'dibuat_oleh' => $userId,
+            ]);
+        });
+
+        ActivityLogger::log(
+            'tambah',
+            'bon',
+            "Mencatat bon piutang baru atas nama {$namaPelanggan}",
+            $bonId
+        );
+
+        return $bonId;
     }
 
     public function show(int $id): JsonResponse
@@ -335,6 +403,30 @@ class BonController extends Controller
         return back()->with('success', 'Karyawan pengantar berhasil diganti.');
     }
 
+    public function kirimPeringatan(Request $request, int $id): RedirectResponse
+    {
+        $validated = $request->validate([
+            'no_hp' => ['required', 'string', 'max:20'],
+            'pesan' => ['required', 'string', 'max:1000'],
+        ]);
+
+        $bon = BonPiutang::query()->with('pelanggan')->findOrFail($id);
+        $noHpNormal = NomorHp::normalisasi($validated['no_hp']);
+
+        if ($bon->pelanggan) {
+            $bon->pelanggan->update(['no_hp' => $noHpNormal]);
+        }
+
+        ActivityLogger::log(
+            'peringatan_wa',
+            'bon',
+            "Mengirim peringatan piutang {$bon->kode_bon} ke {$noHpNormal}",
+            $bon->id
+        );
+
+        return back()->with('success', "Peringatan piutang {$bon->kode_bon} dicatat dan diarahkan ke WhatsApp.");
+    }
+
     public function bayar(Request $request, int $id): JsonResponse|RedirectResponse
     {
         $validated = $request->validate([
@@ -381,7 +473,8 @@ class BonController extends Controller
     public function cetakFaktur(int $id): Response
     {
         $bon = BonPiutang::query()
-            ->with(['pelanggan', 'penjualan.detailPenjualan', 'pembuatBon', 'pembayaran'])
+            ->selectRingkas()
+            ->with(['pelanggan:id,nama,no_hp,alamat', 'penjualan.detailPenjualan', 'pembuatBon:id,nama', 'pembayaran'])
             ->findOrFail($id);
 
         $pdf = Pdf::loadView('exports.faktur-bon-pdf', [

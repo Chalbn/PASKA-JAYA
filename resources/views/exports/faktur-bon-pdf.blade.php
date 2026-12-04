@@ -2,7 +2,7 @@
     $status = ($bon->status_bayar instanceof \BackedEnum) ? $bon->status_bayar->value : (string) $bon->status_bayar;
     $namaPelanggan = $bon->pelanggan?->nama ?? $bon->penjualan?->nama_pelanggan ?? '-';
     $items = $bon->penjualan?->detailPenjualan ?? collect();
-    $sisa = max(0, (int) $bon->total_tagihan - (int) $bon->total_dibayar);
+    $sisa = max(0, (int) $bon->total_tagihan - (int) $bon->total_terbayar);
 @endphp
 <!DOCTYPE html>
 <html lang="id">
@@ -14,9 +14,9 @@
         .header { border-bottom: 2px solid #1E3A8A; padding-bottom: 12px; margin-bottom: 16px; }
         .brand { font-size: 18px; font-weight: bold; color: #1E3A8A; margin: 0; }
         .sub { font-size: 11px; color: #64748B; margin: 3px 0 0 0; }
-        .meta { width: 100%; margin-bottom: 16px; font-size: 10px; }
-        .meta td { padding: 3px 0; vertical-align: top; }
-        .badge { display: inline-block; padding: 3px 8px; border-radius: 4px; font-weight: bold; font-size: 9px; text-transform: uppercase; }
+        .meta { width: 100%; margin-bottom: 16px; font-size: 10px; border-collapse: collapse; }
+        .meta td { padding: 2px 0; vertical-align: top; line-height: 1.6; }
+        .badge { display: inline-block; padding: 3px 8px; border-radius: 4px; font-weight: bold; font-size: 9px; text-transform: uppercase; vertical-align: middle; }
         .badge-lunas { background: #ECFDF5; color: #0F766E; }
         .badge-belum { background: #FEF3C7; color: #8A3B08; }
         .table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
@@ -38,18 +38,19 @@
     <table class="meta">
         <tr>
             <td style="width: 55%;">
-                <strong>Kepada:</strong> {{ $namaPelanggan }}<br>
-                <strong>No. HP:</strong> {{ $bon->pelanggan?->no_hp ?? '-' }}<br>
-                <strong>Alamat:</strong> {{ $bon->pelanggan?->alamat ?? '-' }}
+                <div><strong>Kepada:</strong> {{ $namaPelanggan }}</div>
+                <div><strong>No. HP:</strong> {{ $bon->pelanggan?->no_hp ?? '-' }}</div>
+                <div><strong>Alamat:</strong> {{ $bon->alamat_pengantaran ?: ($bon->pelanggan?->alamat ?? '-') }}</div>
             </td>
             <td style="width: 45%;" class="text-right">
-                <strong>No. Bon:</strong> {{ $bon->kode_bon }}<br>
-                <strong>Tanggal Bon:</strong> {{ $bon->tanggal_bon ? \Carbon\Carbon::parse($bon->tanggal_bon)->format('d/m/Y') : '-' }}<br>
-                <strong>Jatuh Tempo:</strong> {{ $bon->jatuh_tempo ? \Carbon\Carbon::parse($bon->jatuh_tempo)->format('d/m/Y') : '-' }}<br>
-                <strong>Status:</strong>
-                <span class="badge {{ $status === 'lunas' ? 'badge-lunas' : 'badge-belum' }}">
-                    {{ $status === 'lunas' ? 'LUNAS' : 'BELUM LUNAS' }}
-                </span>
+                <div><strong>No. Bon:</strong> {{ $bon->kode_bon }}</div>
+                <div><strong>Tanggal Bon:</strong> {{ $bon->tanggal_bon ? \Carbon\Carbon::parse($bon->tanggal_bon)->format('d/m/Y') : '-' }}</div>
+                <div style="margin-top: 4px;">
+                    <strong>Status:</strong>
+                    <span class="badge {{ $status === 'lunas' ? 'badge-lunas' : 'badge-belum' }}">
+                        {{ $status === 'lunas' ? 'LUNAS' : 'BELUM LUNAS' }}
+                    </span>
+                </div>
             </td>
         </tr>
     </table>
@@ -86,7 +87,7 @@
         </tr>
         <tr>
             <td>Sudah Dibayar</td>
-            <td class="text-right">{{ rupiah($bon->total_dibayar) }}</td>
+            <td class="text-right">{{ rupiah($bon->total_terbayar) }}</td>
         </tr>
         <tr>
             <td style="font-weight: bold; color: #1E3A8A;">Sisa Tagihan</td>

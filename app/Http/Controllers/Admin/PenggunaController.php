@@ -20,7 +20,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use ValueError;
@@ -31,10 +30,22 @@ class PenggunaController extends Controller
     {
         Gate::authorize('viewAny', User::class);
 
+        /** @var User $actor */
+        $actor = Auth::user();
+        $isOwner = $actor->hasRole(RolePengguna::Owner);
+        $routePrefix = $isOwner ? 'owner' : 'admin';
+
         $search = trim((string) $request->input('cari', $request->input('search', '')));
 
         $daftarPengguna = User::query()
-            ->with('role')
+            ->selectRingkas()
+            ->with('role:id,nama,label')
+            ->when($isOwner, function ($query): void {
+                $query->whereHas('role', fn ($q) => $q->whereIn('nama', [
+                    RolePengguna::Kasir->value,
+                    RolePengguna::Karyawan->value,
+                ]));
+            })
             ->when($search !== '', function ($query) use ($search): void {
                 $pola = '%' . $search . '%';
                 $query->where(fn ($sub) => $sub->where('nama', 'like', $pola)->orWhere('email', 'like', $pola));
@@ -48,13 +59,29 @@ class PenggunaController extends Controller
             ->paginate(10)
             ->withQueryString();
 
-        $daftarRole = RolePengguna::cases();
+        $daftarRole = $isOwner
+            ? [RolePengguna::Kasir, RolePengguna::Karyawan]
+            : RolePengguna::cases();
+
         $actorId = (int) Auth::id();
-        $roles = DB::table('roles')->orderBy('id')->get();
+        $actorRole = (string) ($actor->role?->nama ?? 'admin');
+
+        $roles = DB::table('roles')
+            ->select(['id', 'nama', 'label'])
+            ->when($isOwner, fn ($q) => $q->whereIn('nama', [
+                RolePengguna::Kasir->value,
+                RolePengguna::Karyawan->value,
+            ]))
+            ->orderBy('id')
+            ->get();
 
         $pengguna = collect();
         try {
             $pengguna = DB::table('v_daftar_pengguna')
+                ->when($isOwner, fn ($q) => $q->whereIn('role', [
+                    RolePengguna::Kasir->value,
+                    RolePengguna::Karyawan->value,
+                ]))
                 ->when($request->filled('role'), fn ($q) => $q->where('role', $request->string('role')))
                 ->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')))
                 ->orderBy('nama')
@@ -75,6 +102,8 @@ class PenggunaController extends Controller
             'daftarPengguna',
             'daftarRole',
             'actorId',
+            'actorRole',
+            'routePrefix',
             'search',
             'pengguna',
             'roles'
@@ -87,6 +116,7 @@ class PenggunaController extends Controller
 
         /** @var User $actor */
         $actor = Auth::user();
+        $routePrefix = $actor->hasRole(RolePengguna::Owner) ? 'owner' : 'admin';
 
         if ($request->filled('role_id') && ! $request->filled('role')) {
             $roleNama = DB::table('roles')->where('id', (int) $request->input('role_id'))->value('nama');
@@ -95,11 +125,15 @@ class PenggunaController extends Controller
             }
         }
 
+        $allowedRoles = $actor->hasRole(RolePengguna::Owner)
+            ? [RolePengguna::Kasir->value, RolePengguna::Karyawan->value]
+            : array_column(RolePengguna::cases(), 'value');
+
         $validated = $request->validate([
             'nama' => ['required', 'string', 'max:100'],
             'email' => ['required', 'string', 'email', 'max:150', Rule::unique('users', 'email')],
             'no_hp' => ['nullable', 'string', 'max:20', $this->aturanNomorHp(null)],
-            'role' => ['required', Rule::enum(RolePengguna::class)],
+            'role' => ['required', Rule::in($allowedRoles)],
             'password' => ['required', 'string', 'min:8', 'max:100'],
         ], [
             'nama.required' => 'Nama lengkap wajib diisi.',
@@ -107,6 +141,7 @@ class PenggunaController extends Controller
             'email.email' => 'Format email tidak valid.',
             'email.unique' => 'Email sudah digunakan oleh akun lain.',
             'role.required' => 'Role wajib dipilih.',
+            'role.in' => 'Role yang dipilih tidak diizinkan.',
             'password.required' => 'Password wajib diisi.',
             'password.min' => 'Password minimal 8 karakter.',
         ]);
@@ -140,7 +175,7 @@ class PenggunaController extends Controller
             ], 201);
         }
 
-        return redirect()->route('admin.pengguna')->with('success', 'Pengguna baru berhasil ditambahkan.');
+        return redirect()->route("{$routePrefix}.pengguna")->with('success', 'Pengguna baru berhasil ditambahkan.');
     }
 
     public function update(Request $request, int $id, PenggunaService $service): JsonResponse|RedirectResponse
@@ -150,6 +185,7 @@ class PenggunaController extends Controller
 
         /** @var User $actor */
         $actor = Auth::user();
+        $routePrefix = $actor->hasRole(RolePengguna::Owner) ? 'owner' : 'admin';
 
         if ($request->filled('role_id') && ! $request->filled('role')) {
             $roleNama = DB::table('roles')->where('id', (int) $request->input('role_id'))->value('nama');
@@ -163,11 +199,15 @@ class PenggunaController extends Controller
             Gate::authorize('ubahRole', $target);
         }
 
+        $allowedRoles = $actor->hasRole(RolePengguna::Owner)
+            ? [RolePengguna::Kasir->value, RolePengguna::Karyawan->value]
+            : array_column(RolePengguna::cases(), 'value');
+
         $validated = $request->validate([
             'nama' => ['required', 'string', 'max:100'],
             'email' => ['required', 'string', 'email', 'max:150', Rule::unique('users', 'email')->ignore($target->id)],
             'no_hp' => ['nullable', 'string', 'max:20', $this->aturanNomorHp($target->id)],
-            'role' => ['required', Rule::enum(RolePengguna::class)],
+            'role' => ['required', Rule::in($allowedRoles)],
             'password' => ['nullable', 'string', 'min:8', 'max:100'],
         ]);
 
@@ -203,7 +243,7 @@ class PenggunaController extends Controller
             return response()->json(['message' => 'Data pengguna berhasil diperbarui.']);
         }
 
-        return redirect()->route('admin.pengguna')->with('success', 'Data pengguna berhasil diperbarui.');
+        return redirect()->route("{$routePrefix}.pengguna")->with('success', 'Data pengguna berhasil diperbarui.');
     }
 
     public function ubahRole(Request $request, int $id, PenggunaService $service): JsonResponse|RedirectResponse
@@ -281,6 +321,7 @@ class PenggunaController extends Controller
     {
         /** @var User $actor */
         $actor = Auth::user();
+        $routePrefix = $actor->hasRole(RolePengguna::Owner) ? 'owner' : 'admin';
         $target = User::query()->with('role')->findOrFail($id);
 
         Gate::authorize('delete', $target);
@@ -306,7 +347,7 @@ class PenggunaController extends Controller
             return response()->json(['message' => 'Pengguna berhasil dihapus.']);
         }
 
-        return redirect()->route('admin.pengguna')->with('success', 'Pengguna berhasil dihapus.');
+        return redirect()->route("{$routePrefix}.pengguna")->with('success', 'Pengguna berhasil dihapus.');
     }
 
     private function aturanNomorHp(?int $ignoreId): Closure
