@@ -44,7 +44,7 @@
     >
         <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-2xl p-6 border border-surface-border">
-                <h2 class="text-2xl font-bold mb-4 text-gray-800">Catat Bon & Piutang Baru</h2>
+                <h2 class="text-2xl font-bold mb-4 text-gray-800">Catat Bon &amp; Piutang Baru</h2>
 
                 @if (session()->has('error'))
                     <div class="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded-xl relative mb-4 text-xs font-semibold">
@@ -62,30 +62,24 @@
                         </div>
                     </template>
 
-                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
                         <div>
                             <label class="block text-sm font-medium text-gray-700">Nama Pelanggan</label>
                             <input type="text" name="nama_pelanggan" value="{{ old('nama_pelanggan') }}" class="mt-1 block w-full rounded-xl border-gray-300 shadow-xs border p-2.5 text-sm" required />
                             @error('nama_pelanggan') <span class="text-red-500 text-xs">{{ $message }}</span> @enderror
                         </div>
                         <div>
-                            <label class="block text-sm font-medium text-gray-700">Kontak / No. HP</label>
-                            <input type="text" name="no_hp" value="{{ old('no_hp') }}" class="mt-1 block w-full rounded-xl border-gray-300 shadow-xs border p-2.5 text-sm" />
+                            <label class="block text-sm font-medium text-gray-700">No. WhatsApp / HP <span class="text-red-500">*</span></label>
+                            <input type="text" name="no_hp" value="{{ old('no_hp') }}" placeholder="0812xxxx (untuk pengingat WA)" class="mt-1 block w-full rounded-xl border-gray-300 shadow-xs border p-2.5 text-sm" required />
+                            @error('no_hp') <span class="text-red-500 text-xs block mt-1">{{ $message }}</span> @enderror
                         </div>
                         <div>
-                            <label class="block text-sm font-medium text-gray-700">Alamat</label>
+                            <label class="block text-sm font-medium text-gray-700">Alamat Pengantaran</label>
                             <input type="text" name="alamat" value="{{ old('alamat') }}" class="mt-1 block w-full rounded-xl border-gray-300 shadow-xs border p-2.5 text-sm" />
                         </div>
-                    </div>
-
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
                         <div>
                             <label class="block text-sm font-medium text-gray-700">Tanggal Bon</label>
                             <input type="date" name="tanggal_bon" value="{{ old('tanggal_bon', date('Y-m-d')) }}" class="mt-1 block w-full rounded-xl border-gray-300 shadow-xs border p-2.5 text-sm" required />
-                        </div>
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700">Jatuh Tempo</label>
-                            <input type="date" name="jatuh_tempo" value="{{ old('jatuh_tempo', date('Y-m-d', strtotime('+30 days'))) }}" class="mt-1 block w-full rounded-xl border-gray-300 shadow-xs border p-2.5 text-sm" required />
                         </div>
                     </div>
 
@@ -150,7 +144,7 @@
                     </div>
 
                     <div class="flex justify-end">
-                        <button type="submit" x-bind:disabled="items.length === 0" class="bg-primary text-white px-6 py-2.5 rounded-xl hover:bg-primary-deep transition font-semibold shadow disabled:opacity-50 cursor-pointer">Simpan Bon & Piutang</button>
+                        <button type="submit" x-bind:disabled="items.length === 0" class="bg-primary text-white px-6 py-2.5 rounded-xl hover:bg-primary-deep transition font-semibold shadow disabled:opacity-50 cursor-pointer">Simpan Bon &amp; Piutang</button>
                     </div>
                 </form>
             </div>

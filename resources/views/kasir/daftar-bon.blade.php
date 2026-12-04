@@ -4,7 +4,12 @@
         x-data="{
             modalKirimOpen: false,
             modalBayarOpen: false,
+            modalPeringatanOpen: false,
             selectedBonId: null,
+            peringatanNama: '',
+            peringatanKode: '',
+            peringatanNoHp: '',
+            peringatanPesan: '',
             bukaModalKirim(id) {
                 this.selectedBonId = id;
                 this.modalKirimOpen = true;
@@ -12,6 +17,44 @@
             bukaModalBayar(id) {
                 this.selectedBonId = id;
                 this.modalBayarOpen = true;
+            },
+            bukaModalPeringatan(data) {
+                this.selectedBonId = data.id;
+                this.peringatanNama = data.nama;
+                this.peringatanKode = data.kode;
+                this.peringatanNoHp = data.no_hp || '';
+
+                const daftarBarang = (data.items || [])
+                    .map((item, idx) => `${idx + 1}. ${item.nama} (${item.qty} ${item.satuan} x ${item.harga}) = ${item.subtotal}`)
+                    .join('\n');
+
+                this.peringatanPesan =
+`*TOKO BAHAN BANGUNAN PASKA JAYA*
+Faktur Penjualan & Piutang (Bon)
+
+No. Bon : ${data.kode}
+Tanggal : ${data.tanggal}
+Kepada  : ${data.nama}
+Alamat  : ${data.alamat}
+
+*Rincian Barang:*
+${daftarBarang || '-'}
+
+Total Tagihan : ${data.total}
+Sudah Dibayar : ${data.terbayar}
+*Sisa Tagihan : ${data.sisa}*
+Status : BELUM LUNAS
+
+Mohon kesediaannya untuk segera melakukan pelunasan. Terima kasih.`;
+
+                this.modalPeringatanOpen = true;
+            },
+            kirimViaWa() {
+                let hp = (this.peringatanNoHp || '').replace(/[^0-9]/g, '');
+                if (hp.startsWith('0')) hp = '62' + hp.slice(1);
+                if (hp.length >= 9) {
+                    window.open(`https://wa.me/${hp}?text=${encodeURIComponent(this.peringatanPesan)}`, '_blank', 'noopener,noreferrer');
+                }
             }
         }"
     >
@@ -44,7 +87,7 @@
                     <thead class="bg-gray-50">
                         <tr>
                             <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">No / Kode</th>
-                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Pelanggan &amp; Jatuh Tempo</th>
+                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Pelanggan &amp; Kontak WA</th>
                             <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Ringkasan Barang</th>
                             <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Total / Sisa</th>
                             <th class="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase">Status Pembayaran</th>
@@ -58,6 +101,8 @@
                                 $statusVal = $bon->status_bayar instanceof \BackedEnum ? $bon->status_bayar->value : (string) ($bon->status_bayar ?? $bon->status_pembayaran ?? 'belum_lunas');
                                 $totalTagihan = (int) ($bon->total_tagihan ?? $bon->total_nominal ?? 0);
                                 $sisaTagihan = $totalTagihan - (int) $bon->total_terbayar;
+                                $namaPelanggan = $bon->pelanggan?->nama ?? $bon->penjualan?->pelanggan?->nama ?? $bon->penjualan?->nama_pelanggan ?? 'Umum';
+                                $noHpPelanggan = $bon->pelanggan?->no_hp ?? '';
 
                                 $pengirimanAktif = ($bon->pengiriman ?? collect())
                                     ->sortByDesc('id')
@@ -85,17 +130,31 @@
                                     'selesai' => 'bg-emerald-100 text-emerald-800',
                                     default => 'bg-slate-100 text-slate-600',
                                 };
+
+                                $tanggalBon = $bon->tanggal_bon
+                                    ? \Carbon\Carbon::parse($bon->tanggal_bon)->format('d/m/Y')
+                                    : ($bon->created_at ? $bon->created_at->format('d/m/Y') : '-');
+                                $alamatPelanggan = $bon->alamat_pengantaran ?: ($bon->pelanggan?->alamat ?: '-');
+                                $rincianItems = ($bon->penjualan?->detailPenjualan ?? collect())->map(fn ($d) => [
+                                    'nama' => $d->nama_barang ?? $d->masterItem?->nama_barang ?? 'Barang',
+                                    'qty' => (int) $d->jumlah,
+                                    'satuan' => $d->satuan ?? 'unit',
+                                    'harga' => rupiah((int) $d->harga_satuan),
+                                    'subtotal' => rupiah((int) $d->subtotal),
+                                ])->values()->all();
                             @endphp
                             <tr>
                                 <td class="px-4 py-4 whitespace-nowrap">
                                     <span class="font-bold text-gray-900">{{ $bon->kode_bon }}</span>
                                     <div class="text-xs text-gray-500">
-                                        Dibuat: {{ $bon->tanggal_bon ? \Carbon\Carbon::parse($bon->tanggal_bon)->format('d/m/Y') : ($bon->created_at ? $bon->created_at->format('d/m/Y') : '-') }}
+                                        Dibuat: {{ $tanggalBon }}
                                     </div>
                                 </td>
                                 <td class="px-4 py-4 whitespace-nowrap">
-                                    <div class="font-semibold text-gray-800">{{ $bon->pelanggan?->nama ?? $bon->penjualan?->pelanggan?->nama ?? $bon->penjualan?->nama_pelanggan ?? 'Umum' }}</div>
-                                    <div class="text-xs text-gray-500">Jatuh Tempo: {{ $bon->jatuh_tempo ? \Carbon\Carbon::parse($bon->jatuh_tempo)->format('d/m/Y') : '-' }}</div>
+                                    <div class="font-semibold text-gray-800">{{ $namaPelanggan }}</div>
+                                    <div class="text-xs text-gray-500">
+                                        {{ $noHpPelanggan !== '' ? $noHpPelanggan : 'Belum ada No. HP' }}
+                                    </div>
                                 </td>
                                 <td class="px-4 py-4">
                                     <div class="flex flex-wrap gap-1">
@@ -136,6 +195,24 @@
                                         @endif
                                         @if($statusVal !== 'lunas')
                                             <button type="button" x-on:click="bukaModalBayar({{ $bon->id }})" class="bg-emerald-600 text-white px-3 py-1 rounded-lg text-xs hover:bg-emerald-700 shadow-xs cursor-pointer">Bayar</button>
+                                            <button
+                                                type="button"
+                                                x-on:click="bukaModalPeringatan(@js([
+                                                    'id' => $bon->id,
+                                                    'kode' => $bon->kode_bon,
+                                                    'tanggal' => $tanggalBon,
+                                                    'nama' => $namaPelanggan,
+                                                    'no_hp' => $noHpPelanggan,
+                                                    'alamat' => $alamatPelanggan,
+                                                    'total' => rupiah($totalTagihan),
+                                                    'terbayar' => rupiah((int) $bon->total_terbayar),
+                                                    'sisa' => rupiah($sisaTagihan),
+                                                    'items' => $rincianItems,
+                                                ]))"
+                                                class="bg-amber-500 text-white px-3 py-1 rounded-lg text-xs hover:bg-amber-600 font-semibold shadow-xs cursor-pointer"
+                                            >
+                                                Peringatan WA
+                                            </button>
                                         @endif
                                         <a
                                             href="{{ route('kasir.bon.faktur', $bon->id) }}"
@@ -229,6 +306,52 @@
                     <div class="flex justify-end gap-2 pt-2">
                         <x-ui.button type="button" variant="outline" size="sm" x-on:click="modalBayarOpen = false">Batal</x-ui.button>
                         <x-ui.button type="submit" variant="primary" size="sm">Simpan Pembayaran</x-ui.button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        {{-- Modal Kirim Peringatan Piutang --}}
+        <div x-show="modalPeringatanOpen" style="display: none;" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+            <div x-on:click.outside="modalPeringatanOpen = false" class="bg-white rounded-2xl shadow-xl max-w-lg w-full p-6 space-y-4">
+                <div>
+                    <h3 class="text-base font-bold text-slate-900">Kirim Peringatan Piutang</h3>
+                    <p class="text-xs text-slate-500 mt-0.5">
+                        Pelanggan: <span class="font-semibold text-slate-700" x-text="peringatanNama"></span> (<span x-text="peringatanKode"></span>)
+                    </p>
+                </div>
+
+                <form
+                    method="POST"
+                    x-bind:action="'{{ url('/kasir/bon') }}/' + selectedBonId + '/peringatan'"
+                    x-on:submit="kirimViaWa()"
+                    class="space-y-4"
+                >
+                    @csrf
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Nomor WhatsApp / HP <span class="text-red-500">*</span></label>
+                        <input
+                            type="text"
+                            name="no_hp"
+                            x-model="peringatanNoHp"
+                            required
+                            placeholder="0812xxxxxxxx"
+                            class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                        />
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Pesan Peringatan <span class="text-red-500">*</span></label>
+                        <textarea
+                            name="pesan"
+                            x-model="peringatanPesan"
+                            rows="8"
+                            required
+                            class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono"
+                        ></textarea>
+                    </div>
+                    <div class="flex justify-end gap-2 pt-2">
+                        <x-ui.button type="button" variant="outline" size="sm" x-on:click="modalPeringatanOpen = false">Batal</x-ui.button>
+                        <x-ui.button type="submit" variant="primary" size="sm">Kirim via WhatsApp</x-ui.button>
                     </div>
                 </form>
             </div>

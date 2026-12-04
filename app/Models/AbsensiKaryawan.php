@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Database\Factories\AbsensiKaryawanFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -51,5 +52,10 @@ class AbsensiKaryawan extends Model
     public function detailPekerjaan(): HasMany
     {
         return $this->hasMany(DetailPekerjaanAbsensi::class, 'absensi_id');
+    }
+
+    public function scopeSelectRingkas(Builder $query): Builder
+    {
+        return $query->select(['id', 'karyawan_id', 'tanggal', 'shift', 'dibuat_oleh', 'created_at']);
     }
 }

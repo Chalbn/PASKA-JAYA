@@ -29,7 +29,22 @@
                                     <td class="py-3 px-4 text-text-muted whitespace-nowrap">{{ tanggal_id($row->tanggal) }}</td>
                                     <td class="py-3 px-4 font-semibold text-text-slate">{{ $row->nama_karyawan ?? $row->karyawan?->nama ?? '-' }}</td>
                                     <td class="py-3 px-4 capitalize">{{ $row->shift ?? '-' }}</td>
-                                    <td class="py-3 px-4">{{ $row->daftar_pekerjaan ?? '-' }}</td>
+                                    <td class="py-3 px-4">
+                                        @php
+                                            $daftarPekerjaan = array_filter(array_map('trim', explode('|', (string) ($row->pekerjaan ?? $row->daftar_pekerjaan ?? ''))));
+                                        @endphp
+                                        @if(count($daftarPekerjaan) > 0)
+                                            <div class="flex flex-wrap gap-2">
+                                                @foreach($daftarPekerjaan as $kerja)
+                                                    <span class="rounded-full bg-blue-50 px-3 py-1 text-xs font-medium text-blue-700">
+                                                        {{ $kerja }}
+                                                    </span>
+                                                @endforeach
+                                            </div>
+                                        @else
+                                            -
+                                        @endif
+                                    </td>
                                 </tr>
                             @endforeach
                         </tbody>

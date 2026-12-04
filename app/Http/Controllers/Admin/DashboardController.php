@@ -48,9 +48,14 @@ class DashboardController extends Controller
             ])
             ->when($logRole !== '', fn ($q) => $q->where('r.nama', $logRole))
             ->when($logModul !== '', fn ($q) => $q->where('al.modul', $logModul))
-            ->orderByDesc('al.id');
+            ->orderByDesc('al.id')
+            ->limit(20);
 
-        $logAktivitas = $logQuery->paginate(10, ['*'], 'log_page')->withQueryString();
+        $logAktivitas = DB::query()
+            ->fromSub($logQuery, 'logs')
+            ->orderByDesc('id')
+            ->paginate(10, ['*'], 'log_page')
+            ->withQueryString();
         $logTerbaru = $logAktivitas->getCollection();
 
         if ($request->wantsJson()) {

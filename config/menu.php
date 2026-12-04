@@ -59,6 +59,12 @@ return [
                 'icon' => 'attendance',
             ],
             [
+                'title' => 'Kelola Pengguna',
+                'route' => 'owner.pengguna',
+                'url' => '/owner/pengguna',
+                'icon' => 'users',
+            ],
+            [
                 'title' => 'Profil',
                 'route' => 'owner.profil',
                 'url' => '/owner/profil',

@@ -66,6 +66,8 @@
         });
     </script>
     <style>
+        main .text-xs { font-size: 0.84rem !important; line-height: 1.25rem !important; }
+        main .text-sm { font-size: 0.95rem !important; line-height: 1.38rem !important; }
         @media (min-width: 1024px) {
             aside[data-pj-sidebar] { width: var(--pj-sidebar-w, 260px); }
             html.pj-sidebar-collapsed aside[data-pj-sidebar] { width: 76px !important; }

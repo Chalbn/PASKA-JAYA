@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\StatusPengiriman;
 use Database\Factories\PengirimanBarangFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -70,5 +71,10 @@ class PengirimanBarang extends Model
     public function logStatus(): HasMany
     {
         return $this->hasMany(LogStatusPengiriman::class, 'pengiriman_id');
+    }
+
+    public function scopeSelectRingkas(Builder $query): Builder
+    {
+        return $query->select(['id', 'bon_id', 'karyawan_id', 'status', 'jadwal_kirim', 'catatan_kasir', 'foto_bukti', 'dibaca_pada', 'waktu_selesai', 'dibuat_oleh']);
     }
 }

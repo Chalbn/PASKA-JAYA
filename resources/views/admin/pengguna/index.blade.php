@@ -1,4 +1,9 @@
-<x-layouts.app title="Manajemen Pengguna" role="admin">
+@php
+    $routePrefix = $routePrefix ?? (auth()->user()?->role?->nama === 'owner' ? 'owner' : 'admin');
+    $actorRole = $actorRole ?? (string) (auth()->user()?->role?->nama ?? 'admin');
+@endphp
+
+<x-layouts.app title="Manajemen Pengguna" :role="$routePrefix">
     <div
         x-data="{
             showFormModal: false,
@@ -41,8 +46,12 @@
             {{-- Header Halaman --}}
             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div>
-                    <h1 class="text-2xl sm:text-3xl font-extrabold text-text-on-surface tracking-tight">Manajemen Pengguna</h1>
-                    <p class="mt-1 text-xs sm:text-sm text-text-muted">Tambah, ubah role, nonaktifkan, atau hapus akun.</p>
+                    <h1 class="text-2xl sm:text-3xl font-extrabold text-text-on-surface tracking-tight">
+                        {{ $actorRole === 'owner' ? 'Kelola Kasir & Karyawan' : 'Manajemen Pengguna' }}
+                    </h1>
+                    <p class="mt-1 text-xs sm:text-sm text-text-muted">
+                        {{ $actorRole === 'owner' ? 'Tambah, ubah role, nonaktifkan, atau hapus akun Kasir dan Karyawan.' : 'Tambah, ubah role, nonaktifkan, atau hapus akun.' }}
+                    </p>
                 </div>
 
                 <div class="shrink-0">
@@ -62,7 +71,7 @@
             {{-- Kartu Putih Utama --}}
             <div class="rounded-2xl bg-white/95 border border-white/90 shadow-xs p-5 sm:p-6 space-y-5">
                 {{-- Pencarian --}}
-                <form method="GET" action="{{ route('admin.pengguna') }}" class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <form method="GET" action="{{ route($routePrefix . '.pengguna') }}" class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                     <div class="relative w-full sm:max-w-xs">
                         <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-text-muted">
                             <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -81,8 +90,8 @@
                 </form>
 
                 {{-- Tabel Pengguna --}}
-                <div class="rounded-xl border border-[#EDF2FA] overflow-hidden">
-                    <div class="overflow-x-auto custom-scrollbar">
+                <div class="rounded-xl border border-[#EDF2FA] overflow-hidden md:overflow-visible">
+                    <div class="overflow-x-auto md:overflow-visible custom-scrollbar">
                         <table class="w-full text-left text-sm text-text-slate border-collapse">
                             <thead class="bg-[#EEF4FE] border-b border-[#E3ECFA] text-[11px] uppercase tracking-wider font-bold text-text-muted select-none">
                                 <tr>
@@ -98,6 +107,8 @@
                                     @php
                                         $adalahSaya = $user->id === ($actorId ?? auth()->id());
                                         $rolePengguna = (string) ($user->role?->nama ?? 'karyawan');
+                                        $adalahOwner = $rolePengguna === 'owner';
+                                        $terkunci = $adalahSaya || ($actorRole === 'admin' && $adalahOwner);
                                         $aktif = $user->isAktif();
                                     @endphp
                                     <tr class="odd:bg-white even:bg-[#F9FBFF] hover:bg-[#F3F7FF] transition-colors">
@@ -120,6 +131,8 @@
                                                         <span class="font-bold text-text-on-surface truncate">{{ $user->nama }}</span>
                                                         @if ($adalahSaya)
                                                             <span class="text-xs font-medium text-text-muted">(Anda)</span>
+                                                        @elseif ($actorRole === 'admin' && $adalahOwner)
+                                                            <span class="inline-flex items-center rounded-full bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 text-[10px] font-semibold">Dilindungi</span>
                                                         @endif
                                                     </div>
                                                     <p class="text-xs text-text-muted truncate">{{ $user->email }}</p>
@@ -128,7 +141,7 @@
                                         </td>
 
                                         <td class="px-4 py-3">
-                                            <form method="POST" action="{{ route('admin.pengguna.role', $user->id) }}">
+                                            <form method="POST" action="{{ route($routePrefix . '.pengguna.role', $user->id) }}">
                                                 @csrf
                                                 @method('PATCH')
                                                 @php
@@ -141,7 +154,7 @@
                                                         name="role"
                                                         :compact="true"
                                                         :searchable="false"
-                                                        :disabled="$adalahSaya"
+                                                        :disabled="$terkunci"
                                                         :auto-submit="true"
                                                         :value="$rolePengguna"
                                                         :options="$roleOptions"
@@ -171,8 +184,9 @@
                                             <div class="inline-flex items-center gap-1.5">
                                                 <button
                                                     type="button"
+                                                    @disabled($actorRole === 'admin' && $adalahOwner)
                                                     x-on:click="bukaEdit(@js(['id' => $user->id, 'nama' => $user->nama, 'email' => $user->email, 'no_hp' => (string) $user->no_hp, 'role' => $rolePengguna]))"
-                                                    class="inline-flex items-center gap-1.5 rounded-xl border border-surface-border bg-white px-3 py-1.5 text-xs font-medium text-text-slate hover:bg-[#F8FAFC] transition cursor-pointer"
+                                                    class="inline-flex items-center gap-1.5 rounded-xl border border-surface-border bg-white px-3 py-1.5 text-xs font-medium text-text-slate hover:bg-[#F8FAFC] transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                                                 >
                                                     <svg class="w-3.5 h-3.5 text-text-muted" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                                         <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L6.832 19.82a4.5 4.5 0 01-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 011.13-1.897L16.863 4.487zm0 0L19.5 7.125" />
@@ -180,12 +194,12 @@
                                                     Edit
                                                 </button>
 
-                                                <form method="POST" action="{{ route('admin.pengguna.status', $user->id) }}" class="inline">
+                                                <form method="POST" action="{{ route($routePrefix . '.pengguna.status', $user->id) }}" class="inline">
                                                     @csrf
                                                     @method('PATCH')
                                                     <button
                                                         type="submit"
-                                                        @disabled($adalahSaya)
+                                                        @disabled($terkunci)
                                                         class="inline-flex items-center rounded-xl border border-surface-border bg-white px-3 py-1.5 text-xs font-medium text-text-slate hover:bg-[#F8FAFC] transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                                                     >
                                                         {{ $aktif ? 'Nonaktifkan' : 'Aktifkan' }}
@@ -194,7 +208,7 @@
 
                                                 <button
                                                     type="button"
-                                                    @disabled($adalahSaya)
+                                                    @disabled($terkunci)
                                                     x-on:click="bukaHapus(@js(['id' => $user->id, 'nama' => $user->nama, 'email' => $user->email]))"
                                                     title="Hapus {{ $user->nama }}"
                                                     aria-label="Hapus {{ $user->nama }}"
@@ -238,7 +252,7 @@
                     <button type="button" x-on:click="showFormModal = false" class="rounded-lg p-1.5 text-text-muted hover:text-text-slate hover:bg-surface-container-low transition">✕</button>
                 </div>
 
-                <form method="POST" x-bind:action="editId ? '{{ url('/admin/pengguna') }}/' + editId : '{{ route('admin.pengguna.store') }}'" class="p-6 space-y-4">
+                <form method="POST" x-bind:action="editId ? '{{ url('/' . $routePrefix . '/pengguna') }}/' + editId : '{{ route($routePrefix . '.pengguna.store') }}'" class="p-6 space-y-4">
                     @csrf
                     <template x-if="editId">
                         <input type="hidden" name="_method" value="PUT" />
@@ -301,7 +315,7 @@
                     Apakah Anda yakin ingin menghapus akun <span class="font-bold text-text-slate" x-text="hapusNama"></span> (<span x-text="hapusEmail"></span>)? Riwayat transaksi sebelumnya tetap terjaga di sistem.
                 </p>
 
-                <form method="POST" x-bind:action="'{{ url('/admin/pengguna') }}/' + hapusId" class="flex items-center justify-end gap-2.5 pt-3 border-t border-surface-border">
+                <form method="POST" x-bind:action="'{{ url('/' . $routePrefix . '/pengguna') }}/' + hapusId" class="flex items-center justify-end gap-2.5 pt-3 border-t border-surface-border">
                     @csrf
                     @method('DELETE')
                     <x-ui.button variant="outline" type="button" x-on:click="showHapusModal = false">Batal</x-ui.button>

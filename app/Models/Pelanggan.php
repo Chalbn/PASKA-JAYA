@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Database\Factories\PelangganFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -43,5 +44,10 @@ class Pelanggan extends Model
     public function bonPiutang(): HasMany
     {
         return $this->hasMany(BonPiutang::class, 'pelanggan_id');
+    }
+
+    public function scopeSelectRingkas(Builder $query): Builder
+    {
+        return $query->select(['id', 'nama', 'no_hp', 'alamat', 'created_at']);
     }
 }
