@@ -43,48 +43,33 @@
 
         {{-- Bagian Tentang Kami --}}
         <div
-            class="rounded-3xl backdrop-blur-md border shadow-sm p-5 sm:p-7 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center"
+            class="rounded-3xl backdrop-blur-md border shadow-sm p-5 sm:p-7 space-y-4"
             style="background-color: transparent; border-color: rgba(148, 163, 184, 0.35);"
         >
-            @if ($fotoBersamaUrl)
-                <div class="lg:col-span-5">
-                    <div class="rounded-2xl overflow-hidden border border-surface-border shadow-xs bg-white">
-                        <img
-                            src="{{ $fotoBersamaUrl }}"
-                            alt="Foto bersama tim PASKA JAYA"
-                            class="w-full h-56 sm:h-64 object-cover object-center"
-                        />
-                    </div>
+            <div>
+                <span class="text-[11px] font-extrabold uppercase tracking-widest text-primary">Tentang Kami</span>
+                <h2 class="mt-1 text-xl sm:text-2xl font-extrabold text-text-on-surface tracking-tight">
+                    Membangun Sistem Operasional Toko Bahan Bangunan yang Rapi &amp; Terintegrasi
+                </h2>
+            </div>
+
+            <p class="text-xs sm:text-sm text-text-body leading-relaxed">
+                Kami adalah tim di balik pengembangan sistem informasi manajemen <strong>Toko Bahan Bangunan Paska Jaya</strong>. Aplikasi ini dirancang untuk menyatukan pencatatan penjualan langsung, pengelolaan bon piutang pelanggan, pemantauan stok gudang, kas laci harian, hingga pelacakan pengantaran barang oleh karyawan ke dalam satu basis data yang akurat dan mudah digunakan.
+            </p>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                <div class="rounded-2xl border border-white/80 px-4 py-3" style="background-color: rgba(255, 255, 255, 0.45);">
+                    <p class="text-xs font-extrabold text-primary">4 Peran Terhubung</p>
+                    <p class="text-[11px] text-text-muted mt-0.5">Admin, Owner, Kasir, dan Karyawan saling tersinkron.</p>
                 </div>
-            @endif
-
-            <div class="{{ $fotoBersamaUrl ? 'lg:col-span-7' : 'lg:col-span-12' }} space-y-4">
-                <div>
-                    <span class="text-[11px] font-extrabold uppercase tracking-widest text-primary">Tentang Kami</span>
-                    <h2 class="mt-1 text-xl sm:text-2xl font-extrabold text-text-on-surface tracking-tight">
-                        Membangun Sistem Operasional Toko Bahan Bangunan yang Rapi &amp; Terintegrasi
-                    </h2>
+                <div class="rounded-2xl border border-white/80 px-4 py-3" style="background-color: rgba(255, 255, 255, 0.45);">
+                    <p class="text-xs font-extrabold text-primary">Data Real-Time</p>
+                    <p class="text-[11px] text-text-muted mt-0.5">Stok, saldo laci, dan status bon tercatat otomatis.</p>
                 </div>
-
-                <p class="text-xs sm:text-sm text-text-body leading-relaxed">
-                    Kami adalah tim di balik pengembangan sistem informasi manajemen <strong>Toko Bahan Bangunan Paska Jaya</strong>. Aplikasi ini dirancang untuk menyatukan pencatatan penjualan langsung, pengelolaan bon piutang pelanggan, pemantauan stok gudang, kas laci harian, hingga pelacakan pengantaran barang oleh karyawan ke dalam satu basis data yang akurat dan mudah digunakan.
-                </p>
-
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-                    <div class="rounded-2xl border border-white/80 px-4 py-3" style="background-color: rgba(255, 255, 255, 0.45);">
-                        <p class="text-xs font-extrabold text-primary">4 Peran Terhubung</p>
-                        <p class="text-[11px] text-text-muted mt-0.5">Admin, Owner, Kasir, dan Karyawan saling tersinkron.</p>
-                    </div>
-                    <div class="rounded-2xl border border-white/80 px-4 py-3" style="background-color: rgba(255, 255, 255, 0.45);">
-                        <p class="text-xs font-extrabold text-primary">Data Real-Time</p>
-                        <p class="text-[11px] text-text-muted mt-0.5">Stok, saldo laci, dan status bon tercatat otomatis.</p>
-                    </div>
-                    <div class="rounded-2xl border border-white/80 px-4 py-3" style="background-color: rgba(255, 255, 255, 0.45);">
-                        <p class="text-xs font-extrabold text-primary">Siap Cetak PDF</p>
-                        <p class="text-[11px] text-text-muted mt-0.5">Nota transaksi, faktur bon, dan laporan siap unduh.</p>
-                    </div>
+                <div class="rounded-2xl border border-white/80 px-4 py-3" style="background-color: rgba(255, 255, 255, 0.45);">
+                    <p class="text-xs font-extrabold text-primary">Siap Cetak PDF</p>
+                    <p class="text-[11px] text-text-muted mt-0.5">Nota transaksi, faktur bon, dan laporan siap unduh.</p>
                 </div>
             </div>
         </div>
-    </div>
 </x-layouts.app>
